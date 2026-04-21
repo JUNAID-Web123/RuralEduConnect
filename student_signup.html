@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Registration - Smart Classroom</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="d-flex align-items-center justify-content-center min-vh-100">
+
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-md-8 col-lg-6">
+                
+                <div class="card login-card shadow-lg border-0 p-4 p-md-5">
+                    
+                    <div class="text-center mb-4">
+                        <div class="d-inline-flex align-items-center justify-content-center bg-primary bg-opacity-10 text-primary rounded-circle mb-3 border border-primary border-opacity-25" style="width: 80px; height: 80px;">
+                            <i class="bi bi-person-vcard-fill" style="font-size: 2.5rem;"></i>
+                        </div>
+                        <h2 class="fw-bold text-dark mb-1">Student Registration</h2>
+                        <p class="text-muted small">Register your face for automated attendance</p>
+                    </div>
+
+                    <form id="signupForm" method="post" action="/student_signup">
+                        
+                        <div class="form-floating mb-3">
+                            <input type="text" class="form-control custom-input" id="nameInput" name="name" placeholder="Full Name" required>
+                            <label for="nameInput" class="text-muted"><i class="bi bi-person-fill me-2"></i>Full Name</label>
+                        </div>
+
+                        <div class="form-floating mb-3">
+                            <input type="email" class="form-control custom-input" id="emailInput" name="email" placeholder="name@example.com" required>
+                            <label for="emailInput" class="text-muted"><i class="bi bi-envelope-fill me-2"></i>Email address</label>
+                        </div>
+                        
+                        <div class="form-floating mb-4">
+                            <input type="password" class="form-control custom-input" id="passwordInput" name="password" placeholder="Password" required>
+                            <label for="passwordInput" class="text-muted"><i class="bi bi-key-fill me-2"></i>Password</label>
+                        </div>
+
+                        <div class="card bg-light border-0 rounded-4 mb-4 p-3 shadow-sm">
+                            <h6 class="fw-bold text-dark mb-3"><i class="bi bi-camera-fill text-primary me-2"></i>Biometric Registration</h6>
+                            
+                            <div class="bg-dark rounded-4 overflow-hidden position-relative mb-3 mx-auto" style="width: 100%; max-width: 300px; height: 220px; display: flex; align-items: center; justify-content: center; border: 3px solid #1e293b;">
+                                <video id="videoElement" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+                                <canvas id="canvasElement" style="display: none;"></canvas>
+                            </div>
+                            
+                            <button type="button" id="captureBtn" class="btn btn-outline-primary w-100 fw-bold rounded-3 mb-2" onclick="captureFace()">
+                                1. Capture Face Data
+                            </button>
+                            <div id="faceStatus" class="alert d-none py-2 small fw-bold text-center mb-0" role="alert"></div>
+                            
+                            <input type="hidden" id="faceCaptured" value="false">
+                        </div>
+
+                        <button type="button" class="btn btn-primary btn-lg w-100 mb-4 custom-btn fw-bold shadow-sm" onclick="submitForm()">
+                            2. Complete Registration <i class="bi bi-check-circle-fill ms-2"></i>
+                        </button>
+                    </form>
+
+                    <div class="text-center">
+                        <a href="/" class="text-decoration-none small text-muted signup-link">
+                            <i class="bi bi-arrow-left me-1"></i> Already registered? Log in here
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('videoElement');
+        const canvas = document.getElementById('canvasElement');
+        const statusAlert = document.getElementById('faceStatus');
+        const captureBtn = document.getElementById('captureBtn');
+        let stream = null;
+        let capturedImageData = null;
+
+        // Start camera on page load
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+            } catch (err) {
+                statusAlert.className = 'alert alert-danger py-2 small fw-bold text-center mb-0';
+                statusAlert.innerText = "Camera access required for registration.";
+            }
+        }
+        window.onload = startCamera;
+
+        function captureFace() {
+            const email = document.getElementById('emailInput').value;
+            if (!email) {
+                alert("Please enter your email address first!");
+                return;
+            }
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const context = canvas.getContext('2d');
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            capturedImageData = canvas.toDataURL('image/jpeg');
+
+            statusAlert.className = 'alert alert-info py-2 small fw-bold text-center mb-0';
+            statusAlert.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Saving biometric data...';
+            captureBtn.disabled = true;
+
+            fetch('/save_face', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: email, image: capturedImageData })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if(data.status === "success") {
+                    statusAlert.className = 'alert alert-success py-2 small fw-bold text-center mb-0';
+                    statusAlert.innerText = "✅ Face data saved successfully!";
+                    document.getElementById('faceCaptured').value = "true";
+                } else {
+                    statusAlert.className = 'alert alert-danger py-2 small fw-bold text-center mb-0';
+                    statusAlert.innerText = "❌ Error: " + (data.message || "Face already registered.");
+                    captureBtn.disabled = false;
+                }
+            })
+            .catch(error => {
+                statusAlert.className = 'alert alert-danger py-2 small fw-bold text-center mb-0';
+                statusAlert.innerText = "Server error occurred.";
+                captureBtn.disabled = false;
+            });
+        }
+
+        function submitForm() {
+            if (document.getElementById('faceCaptured').value !== "true") {
+                alert("You must capture your face data before completing registration!");
+                return;
+            }
+            document.getElementById('signupForm').submit();
+        }
+    </script>
+</body>
+</html>
